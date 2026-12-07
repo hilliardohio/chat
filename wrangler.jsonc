@@ -26,14 +26,13 @@
     { "binding": "KV", "id": "8c3856d9348a4681b4fab52d292014d4" }
   ],
 
-  // Daily rebuild of the recreation program catalog from WebTrac (worker.js "scheduled"
-  // handler). Cron times are UTC: 09:00 UTC = 5:00 a.m. Eastern in summer / 4:00 a.m. in
-  // winter, i.e. before residents start searching. Add more entries (e.g. "0 15 * * *")
-  // for a midday refresh; the crawl takes about 8 seconds.
-  // "15 9 * * *" rebuilds the Right of Way permit map feed (/api/row-permits) from OpenGov.
-  // "0 9" and "15 10" crawl the WebTrac program catalog (the second run covers an early-morning WebTrac outage);
-  // "30 9" and "0 10" each crawl one batch of the Rec & Parks website.
-  "triggers": { "crons": ["0 9 * * *", "15 10 * * *", "30 9 * * *", "0 10 * * *", "15 9 * * *"] },
+  // Scheduled jobs (worker.js "scheduled" handler picks the job by the UTC time it fired).
+  // Only TWO cron triggers: the Workers Free plan allows 5 per account, and the records
+  // portal Worker (hilliard-records) uses the other ones. Times are unchanged:
+  //   "0,15,30 9 * * *"  09:00 WebTrac catalog, 09:15 ROW permit feed, 09:30 Rec & Parks batch 1
+  //   "0,15 10 * * *"    10:00 Rec & Parks batch 2, 10:15 WebTrac catalog again
+  // 09:00 UTC = 5:00 a.m. Eastern in summer / 4:00 a.m. in winter.
+  "triggers": { "crons": ["0,15,30 9 * * *", "0,15 10 * * *"] },
 
   // Only the browser origin allowed to call the API. GLOBAL_DAILY_LIMIT and IP_HOURLY_LIMIT
   // are deliberately absent -- they are unset on the live Worker, so the code defaults apply.

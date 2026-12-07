@@ -2366,18 +2366,26 @@ export default {
   // picked up without anyone pressing the /admin button. waitUntil keeps the crawl alive
   // past the handler's return; the crawl itself takes ~8 s.
   async scheduled(event, env, ctx) {
+    // The Workers Free plan allows 5 cron triggers per account, shared with the records
+    // portal Worker, so Ask Clark uses two triggers that each fire at several times and the
+    // job is picked by the UTC time it fired. Each job still runs in its own invocation
+    // (its own request budget), at the same times as before:
+    //   09:00 WebTrac program catalog      09:15 Right of Way permit feed
+    //   09:30 Rec & Parks site, batch 1    10:00 Rec & Parks site, batch 2
+    //   10:15 WebTrac catalog again (covers an early-morning WebTrac outage)
     const cron = (event && event.cron) || '';
-    // "0 9 * * *" rebuilds the WebTrac catalog; the other triggers each crawl one batch of
-    // the Rec & Parks website (about 70 pages, 40 per batch, so two runs cover the site).
-    if (cron === '0 9 * * *' || cron === '15 10 * * *') ctx.waitUntil(refreshProgramCatalog(env, 'cron ' + cron));
-    else if (cron === '30 9 * * *' || cron === '0 10 * * *') ctx.waitUntil(refreshRecParksSite(env, 'cron ' + cron));
-    else if (cron === '15 9 * * *') ctx.waitUntil(refreshRowPermits(env, 'cron ' + cron));
-    else console.log('scheduled: no job bound to cron "' + cron + '"');
+    const t = new Date((event && event.scheduledTime) || Date.now());
+    const hm = String(t.getUTCHours()).padStart(2, '0') + ':' + String(Math.round(t.getUTCMinutes() / 5) * 5).padStart(2, '0');
+    const job = { '09:00': 'programs', '10:15': 'programs', '09:15': 'row', '09:30': 'recparks', '10:00': 'recparks' }[hm];
+    if (job === 'programs') ctx.waitUntil(refreshProgramCatalog(env, 'cron ' + hm));
+    else if (job === 'recparks') ctx.waitUntil(refreshRecParksSite(env, 'cron ' + hm));
+    else if (job === 'row') ctx.waitUntil(refreshRowPermits(env, 'cron ' + hm));
+    else console.log('scheduled: no job bound to ' + hm + ' UTC (cron "' + cron + '")');
   }
 };
 
 /* ---------------- Right of Way permit map feed ----------------
-   Nightly (cron "15 9 * * *") and from the /admin button: pull every enabled ACTIVE
+   Nightly (09:15 UTC, see scheduled()) and from the /admin button: pull every enabled ACTIVE
    Right Of Way Permit (record type 6342) from the OpenGov API together with its primary
    location (address point, GPS point, or road segment with both endpoints), the
    applicant, and -- where OpenGov's Forms API answers -- the application form fields
